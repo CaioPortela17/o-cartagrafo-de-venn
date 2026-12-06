@@ -693,11 +693,62 @@ h3 {
     animation: none;
   }
 }
+
+/* ---------- Dificuldade, visuais do Mestre e modo dev ---------- */
+.menu-sub { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
+.btn.small { min-width: 0; font-size: 13px; padding: 7px 14px; }
+.btn.dev-on { border-color: var(--ok); color: var(--ok); }
+.choice-list { display: grid; gap: 10px; margin-top: 12px; }
+.choice { display: flex; gap: 14px; align-items: center; text-align: left; width: 100%; background: #0a2531;
+  border: 1.5px solid var(--line); border-radius: 12px; padding: 12px 16px; color: var(--ink); font: 600 15px var(--body); cursor: pointer; }
+.choice:hover { border-color: var(--brass); }
+.choice.sel { border-color: var(--brass); background: #13394a; box-shadow: 0 0 0 2px rgba(224, 176, 79, 0.25); }
+.choice .ci { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  font-family: var(--display); font-size: 20px; border: 1.5px solid var(--brass); color: var(--brass); }
+.choice .ct { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.choice .ct small { color: var(--muted); font-weight: 600; font-size: 13px; line-height: 1.4; }
+.skins { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.skin { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; background: #0a2531;
+  border: 1.5px solid var(--line); border-radius: 14px; padding: 14px 8px; color: var(--ink); font: 700 14px var(--body); cursor: pointer; }
+.skin:hover:not(:disabled) { border-color: var(--brass); }
+.skin.sel { border-color: var(--brass); background: #13394a; }
+.skin:disabled { cursor: default; }
+.skin .avatar { width: 84px; height: 84px; }
+.skin.locked .avatar svg { filter: brightness(0) saturate(0); opacity: 0.45; }
+.skin small { color: var(--muted); font-weight: 600; font-size: 12.5px; line-height: 1.3; }
+.skin .tag { font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--brass); }
+.prow.locked { opacity: 0.55; cursor: not-allowed; }
+.prow.locked:hover { border-color: var(--line); }
+.unlock { display: flex; gap: 14px; align-items: center; justify-content: center; margin: 12px auto 0; padding: 12px 16px;
+  border: 1.5px dashed var(--brass); border-radius: 12px; max-width: 420px; text-align: left; }
+.unlock .avatar { width: 64px; height: 64px; }
+.devtag { margin-left: auto; flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+  color: #06210f; background: var(--ok); border-radius: 999px; padding: 3px 9px; }
+.devans { display: inline-block; margin-top: 4px; font-weight: 800; font-size: 13.5px; color: #06210f; background: var(--ok);
+  border-radius: 8px; padding: 2px 10px; }
+#devBadge { flex: none; font-weight: 800; font-size: 12px; letter-spacing: 0.08em; color: #06210f; background: var(--ok);
+  border-radius: 999px; padding: 4px 10px; }
+#diffBadge { flex: none; font-weight: 800; font-size: 12px; color: var(--brass); border: 1.5px solid var(--brass);
+  border-radius: 999px; padding: 3px 10px; }
+@media (max-width: 560px) {
+  .skins { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* No celular o nome da fase vai para uma linha só dele, e o resto (corações, tempo, botões) fica embaixo. */
+  #topbar { flex-wrap: wrap; row-gap: 4px; column-gap: 6px; }
+  #phName { flex-basis: 100%; }
+  #topbar .heart { font-size: 15px; }
+  #topbar .icon-btn { width: 34px; height: 34px; }
+  #devBadge { padding: 3px 8px; font-size: 11px; }
+  #timer:empty { display: none; }
+  #lives { margin-right: auto; }
+  #diffBadge { font-size: 11px; padding: 2px 8px; }
+}
 </style>
 
 <div id="app">
   <header id="topbar" hidden>
     <div id="phName">Fase</div>
+    <span id="diffBadge"></span>
+    <span id="devBadge" hidden>DEV</span>
     <div id="lives"></div>
     <div id="timer" aria-label="Tempo restante"></div>
     <button class="icon-btn" id="btnMusic" aria-label="Ligar ou desligar a música" aria-pressed="true">♫</button>
@@ -725,7 +776,7 @@ h3 {
   //   Conteúdo: cardinalidade, Princípio da Inclusão e Exclusão e Diagrama de Venn
   //
   //   COMO O CÓDIGO ESTÁ ORGANIZADO (na ordem em que aparece):
-  //     1. Configuração ............ nomes da equipe
+  //     1. Configuração ............ nomes da equipe, dificuldades (DIFFS) e modo dev
   //     2. Base .................... funções utilitárias e salvamento das estrelas
   //     3. Som e trilha sonora ..... efeitos e músicas gerados pela Web Audio API
   //     4. Tela e escala ........... adapta o mapa ao PC (paisagem) e ao celular (retrato)
@@ -786,11 +837,32 @@ h3 {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   // Estrelas de cada fase (0 a 3). Ficam salvas no navegador (localStorage); se não der para salvar, o jogo funciona igual.
-  let save = { stars: [0, 0, 0, 0, 0] };
+  // skin = visual do Mestre escolhido · diff = dificuldade · dev = modo desenvolvedor (libera tudo e mostra respostas).
+  let save = { stars: [0, 0, 0, 0, 0], skin: 'classico', diff: 'normal', dev: false };
   try {
     const s = JSON.parse(localStorage.getItem('cartografo-venn') || 'null');
-    if (s && Array.isArray(s.stars) && s.stars.length === 5) save = s;
+    if (s && Array.isArray(s.stars) && s.stars.length === 5) save = Object.assign(save, s);
   } catch (e) {}
+
+  /*
+   * DIFICULDADE: cada fase lê os números daqui com DF().
+   *   p1Time = tempo da Fase 1 · hit = segundos perdidos ao bater numa rocha (Fase 1)
+   *   rocks  = 1 usa todas as rochas; menor que 1 usa só metade (Fácil)
+   *   whirl  = força dos redemoinhos · p2Start / p2Max = lentidão inicial e mínima da correnteza (maior = mais lento)
+   *   p2Rocks = quantas rochas por portão · p3Time = tempo por missão da Neblina · hit3 = segundos perdidos na Neblina
+   *   fog = tamanho da área visível na Neblina · serp = velocidade das serpentes · lives = corações (fases 2 a 4)
+   *   p5 = intervalo entre gotas e raios no chefão (maior = mais calmo)
+   */
+  const DIFFS = {
+    facil: { nome: 'Fácil', icon: 'I', desc: 'Mais tempo, metade das rochas, redemoinhos fracos e 4 corações.',
+      p1Time: 180, hit: 1, rocks: 0.5, whirl: 0.55, p2Start: 12, p2Max: 9.5, p2Rocks: 2, p3Time: 30, hit3: 1, fog: 1.35, serp: 0.65, lives: 4, p5: 1.5 },
+    normal: { nome: 'Normal', icon: 'II', desc: 'O desafio pensado para a turma.',
+      p1Time: 130, hit: 3, rocks: 1, whirl: 1, p2Start: 9.5, p2Max: 7.5, p2Rocks: 9, p3Time: 20, hit3: 2, fog: 1, serp: 1, lives: 3, p5: 1 },
+    dificil: { nome: 'Difícil', icon: 'III', desc: 'Pouco tempo, correnteza rápida, névoa fechada e só 2 corações.',
+      p1Time: 100, hit: 5, rocks: 1, whirl: 1.3, p2Start: 7.5, p2Max: 6, p2Rocks: 9, p3Time: 14, hit3: 3, fog: 0.85, serp: 1.25, lives: 2, p5: 0.75 },
+  };
+  const DF = () => DIFFS[save.diff] || DIFFS.normal;
+  const DEV = () => !!save.dev;
 
   // Grava as estrelas no navegador.
   function persist() {
@@ -1723,7 +1795,7 @@ h3 {
       d = Math.hypot(dx, dy),
       R = w.r * 1.6;
     if (d < R && d > 1) {
-      const k = 1 - d / R;
+      const k = (1 - d / R) * DF().whirl;
       b.vx += ((dx / d) * 350 - (dy / d) * 430) * k * dt;
       b.vy += ((dy / d) * 350 + (dx / d) * 430) * k * dt;
     }
@@ -1938,7 +2010,7 @@ h3 {
 
   // Mensagem do Mestre Paulo Henrique no topo da tela (explicação do erro ou elogio).
   function toast(html, ms) {
-    toastEl.innerHTML = `<div class="tst"><div class="avatar small">${MESTRE_SVG}</div><div>${html}</div></div>`;
+    toastEl.innerHTML = `<div class="tst"><div class="avatar small">${MV()}</div><div>${html}</div></div>`;
     toastEl.hidden = false;
     toastEl.classList.remove('show');
     void toastEl.offsetWidth;
@@ -2025,7 +2097,62 @@ h3 {
   // Mestre Paulo Henrique: personagem desenhado em vetor (careca, barba curta, camisa polo branca, bússola no peito)
 
   // Desenho do Mestre Paulo Henrique (careca, barba, camisa polo branca e bússola de cartógrafo), em SVG.
-  const MESTRE_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="#1f5a6e"/><rect y="60" width="100" height="40" fill="#174a5c"/><path d="M8 104 Q12 79 37 72 L50 81 L63 72 Q88 79 92 104 Z" fill="#f3f3ef" stroke="#cfcfc8" stroke-width="1.2"/><path d="M42 62 L42 74 Q50 81 58 74 L58 62 Z" fill="#b97b55"/><path d="M37 72 L50 81 L43 90 Z" fill="#ffffff" stroke="#c9c9c2" stroke-width="1"/><path d="M63 72 L50 81 L57 90 Z" fill="#ffffff" stroke="#c9c9c2" stroke-width="1"/><path d="M50 82 L50 100" stroke="#d6d6cf" stroke-width="1.2"/><circle cx="50" cy="88" r="1.2" fill="#bdbdb6"/><circle cx="67" cy="91" r="4.2" fill="#e0b04f" stroke="#8a6420" stroke-width="1"/><path d="M67 87.6 L68.2 91 L67 94.4 L65.8 91 Z" fill="#8a6420"/><ellipse cx="27.5" cy="46" rx="4" ry="6.5" fill="#c58a63"/><ellipse cx="72.5" cy="46" rx="4" ry="6.5" fill="#c58a63"/><ellipse cx="50" cy="41" rx="23" ry="27" fill="#d69a72"/><ellipse cx="45" cy="34" rx="15" ry="14" fill="#e2ab85" opacity=".6"/><ellipse cx="43" cy="22" rx="9" ry="4" fill="#ffffff" opacity=".28"/><path d="M28 44 Q29 68 50 72 Q71 68 72 44 Q69 57 61 60 Q50 64.5 39 60 Q31 57 28 44 Z" fill="#3a2a22" opacity=".62"/><path d="M40.5 55 Q50 50.5 59.5 55 Q50 57.5 40.5 55 Z" fill="#3a2a22" opacity=".78"/><path d="M44 59.5 Q50 62.5 56 59.5" stroke="#6e3626" stroke-width="1.7" fill="none" stroke-linecap="round"/><path d="M34.5 38.5 Q41 34.8 47 38" stroke="#241812" stroke-width="2.8" stroke-linecap="round" fill="none"/><path d="M53 38 Q59 34.8 65.5 38.5" stroke="#241812" stroke-width="2.8" stroke-linecap="round" fill="none"/><ellipse cx="41" cy="44" rx="3.6" ry="2.4" fill="#fbf6ef"/><ellipse cx="59" cy="44" rx="3.6" ry="2.4" fill="#fbf6ef"/><circle cx="41.4" cy="44.2" r="1.8" fill="#4a2c1a"/><circle cx="59.4" cy="44.2" r="1.8" fill="#4a2c1a"/><path d="M50 45 Q47 51.5 49.5 53 Q51.5 53.6 53 52.4" stroke="#9a5f42" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>`;
+  // Partes do desenho, montadas por mestreSVG() conforme o visual escolhido.
+  const MP = {
+    bg: '<rect width="100" height="100" fill="#1f5a6e"/><rect y="60" width="100" height="40" fill="#174a5c"/>',
+    shirt: (c, col) =>
+      `<path d="M8 104 Q12 79 37 72 L50 81 L63 72 Q88 79 92 104 Z" fill="${c}" stroke="rgba(0,0,0,.15)" stroke-width="1.2"/><path d="M37 72 L50 81 L43 90 Z" fill="${col}" stroke="rgba(0,0,0,.18)" stroke-width="1"/><path d="M63 72 L50 81 L57 90 Z" fill="${col}" stroke="rgba(0,0,0,.18)" stroke-width="1"/><path d="M50 82 L50 100" stroke="rgba(0,0,0,.15)" stroke-width="1.2"/>`,
+    neck: c => `<path d="M42 62 L42 74 Q50 81 58 74 L58 62 Z" fill="${c}"/>`,
+    ears: c => `<ellipse cx="27.5" cy="46" rx="4" ry="6.5" fill="${c}"/><ellipse cx="72.5" cy="46" rx="4" ry="6.5" fill="${c}"/>`,
+    head: (c, l) => `<ellipse cx="50" cy="41" rx="23" ry="27" fill="${c}"/><ellipse cx="45" cy="34" rx="15" ry="14" fill="${l}" opacity=".6"/>`,
+    shine: '<ellipse cx="43" cy="22" rx="9" ry="4" fill="#ffffff" opacity=".28"/>',
+    compass: '<circle cx="67" cy="91" r="4.2" fill="#e0b04f" stroke="#8a6420" stroke-width="1"/><path d="M67 87.6 L68.2 91 L67 94.4 L65.8 91 Z" fill="#8a6420"/>',
+    beard: '<path d="M28 44 Q29 68 50 72 Q71 68 72 44 Q69 57 61 60 Q50 64.5 39 60 Q31 57 28 44 Z" fill="#3a2a22" opacity=".62"/><path d="M40.5 55 Q50 50.5 59.5 55 Q50 57.5 40.5 55 Z" fill="#3a2a22" opacity=".78"/>',
+    mouth: '<path d="M44 59.5 Q50 62.5 56 59.5" stroke="#6e3626" stroke-width="1.7" fill="none" stroke-linecap="round"/>',
+    brows: '<path d="M34.5 38.5 Q41 34.8 47 38" stroke="#241812" stroke-width="2.8" stroke-linecap="round" fill="none"/><path d="M53 38 Q59 34.8 65.5 38.5" stroke="#241812" stroke-width="2.8" stroke-linecap="round" fill="none"/>',
+    eyes: '<ellipse cx="41" cy="44" rx="3.6" ry="2.4" fill="#fbf6ef"/><ellipse cx="59" cy="44" rx="3.6" ry="2.4" fill="#fbf6ef"/><circle cx="41.4" cy="44.2" r="1.8" fill="#4a2c1a"/><circle cx="59.4" cy="44.2" r="1.8" fill="#4a2c1a"/>',
+    nose: '<path d="M50 45 Q47 51.5 49.5 53 Q51.5 53.6 53 52.4" stroke="#9a5f42" stroke-width="1.4" fill="none" stroke-linecap="round"/>',
+  };
+  const STARS_BG = '<circle cx="12" cy="14" r="1" fill="#fff"/><circle cx="86" cy="10" r="1.3" fill="#fff"/><circle cx="90" cy="40" r=".9" fill="#fff"/><circle cx="8" cy="48" r="1.1" fill="#fff"/><circle cx="20" cy="30" r=".7" fill="#fff"/>';
+
+  /*
+   * VISUAIS DO MESTRE (skins). 'phase' = fase que precisa ser vencida para liberar (0 = já vem liberado).
+   * Cada visual troca cores e acrescenta peças por cima (front) ou por trás (behind) do rosto.
+   */
+  const SKINS = [
+    { id: 'classico', nome: 'Clássico', phase: 0 },
+    { id: 'cabelo', nome: 'Com cabelo', phase: 1, noShine: true,
+      front: '<path d="M26.5 40 Q23 13 50 11.5 Q77 13 73.5 40 Q71 27 63 23.5 Q57 29 49 24.5 Q42 29.5 35 24.5 Q28.5 28 26.5 40 Z" fill="#2b1e17"/><path d="M36 18 Q45 13 56 15" stroke="#4a3426" stroke-width="2" fill="none" stroke-linecap="round"/>' },
+    { id: 'pirata', nome: 'Pirata', phase: 2, noShine: true, shirt: '#b8322f', collar: '#e9e1cf',
+      bg: '<rect width="100" height="100" fill="#7a3a2a"/><rect y="60" width="100" height="40" fill="#5a2a1f"/>',
+      front: '<path d="M14 27 Q50 0 86 27 Q68 19 50 21 Q32 19 14 27 Z" fill="#17171c"/><path d="M22 24 Q50 14 78 24" stroke="#e0b04f" stroke-width="2" fill="none"/><circle cx="50" cy="15" r="3.4" fill="#f1ede2"/><path d="M47.5 19 L52.5 19" stroke="#f1ede2" stroke-width="1.6"/><ellipse cx="59" cy="44" rx="5.6" ry="4.6" fill="#111"/><path d="M30 35 L64 41 M54 44 L73 49" stroke="#111" stroke-width="1.6"/>' },
+    { id: 'robo', nome: 'Robô', phase: 3, robot: true,
+      bg: '<rect width="100" height="100" fill="#2d2450"/><rect y="60" width="100" height="40" fill="#221b3e"/>' },
+    { id: 'mago', nome: 'Mago', phase: 4, noShine: true, noBeard: true, shirt: '#5b3c9b', collar: '#7b5ac4',
+      bg: '<rect width="100" height="100" fill="#141c3a"/><rect y="60" width="100" height="40" fill="#0f1530"/>' + STARS_BG,
+      front: '<path d="M30 54 Q31 86 50 92 Q69 86 70 54 Q66 63 58 63 Q50 67 42 63 Q34 63 30 54 Z" fill="#f1f1ec"/><path d="M40 56 Q50 51 60 56 Q50 59 40 56 Z" fill="#e6e6df"/><path d="M45 60.5 Q50 63 55 60.5" stroke="#8a6f66" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M22 28 Q34 24 50 -4 Q66 24 78 28 Q50 34 22 28 Z" fill="#5b3c9b"/><path d="M22 28 Q50 34 78 28 L78 31 Q50 37 22 31 Z" fill="#e0b04f"/><path d="M45 12 L46.5 15.5 L50 16 L47.3 18.3 L48 22 L45 20 L42 22 L42.7 18.3 L40 16 L43.5 15.5 Z" fill="#ffe28a"/><circle cx="58" cy="20" r="1.6" fill="#ffe28a"/>' },
+    { id: 'astronauta', nome: 'Astronauta', phase: 5, noShine: true, shirt: '#eef1f4', collar: '#d3d9df',
+      bg: '<rect width="100" height="100" fill="#0b1026"/>' + STARS_BG + '<circle cx="84" cy="80" r="10" fill="#2e6f9e"/><path d="M76 78 Q84 74 92 80" stroke="#5fae6a" stroke-width="3" fill="none"/>',
+      front: '<circle cx="50" cy="42" r="33" fill="rgba(190,225,255,.14)" stroke="#dfe6ee" stroke-width="4"/><path d="M28 26 Q36 14 50 12" stroke="#ffffff" stroke-width="3" fill="none" opacity=".55" stroke-linecap="round"/><rect x="36" y="86" width="12" height="8" rx="2" fill="#c0392b"/><circle cx="64" cy="90" r="4.5" fill="none" stroke="#e8743f" stroke-width="1.4"/><circle cx="67" cy="90" r="4.5" fill="none" stroke="#3ba3da" stroke-width="1.4"/>' },
+  ];
+
+  // Monta o SVG do Mestre com o visual pedido (ou o escolhido no save).
+  function mestreSVG(id) {
+    const k = SKINS.find(x => x.id === (id || save.skin)) || SKINS[0];
+    let face;
+    if (k.robot) {
+      // Robô: cabeça metálica, visor brilhante, grade no lugar da barba, antena e parafusos.
+      return `<svg viewBox="0 0 100 100" aria-hidden="true">${k.bg}${MP.shirt('#6f7b84', '#8b97a0')}<rect x="43" y="62" width="14" height="12" fill="#56616a"/><path d="M50 15 L50 5" stroke="#9aa7b0" stroke-width="2"/><circle cx="50" cy="4.5" r="3" fill="#ff6166"/><rect x="22" y="38" width="7" height="14" rx="2" fill="#7d8a93"/><rect x="71" y="38" width="7" height="14" rx="2" fill="#7d8a93"/><rect x="27" y="14" width="46" height="54" rx="12" fill="#a9b5be" stroke="#6f7b84" stroke-width="2"/><rect x="32" y="36" width="36" height="13" rx="6" fill="#0c1a24"/><rect x="36" y="40" width="10" height="5" rx="2.5" fill="#5ff2ff"/><rect x="54" y="40" width="10" height="5" rx="2.5" fill="#5ff2ff"/><rect x="38" y="55" width="24" height="8" rx="2" fill="#56616a"/><path d="M42 55 V63 M46 55 V63 M50 55 V63 M54 55 V63 M58 55 V63" stroke="#2f383f" stroke-width="1.2"/><circle cx="32" cy="20" r="1.6" fill="#6f7b84"/><circle cx="68" cy="20" r="1.6" fill="#6f7b84"/><circle cx="32" cy="62" r="1.6" fill="#6f7b84"/><circle cx="68" cy="62" r="1.6" fill="#6f7b84"/>${MP.compass}</svg>`;
+    }
+    face = (k.noBeard ? '' : MP.beard) + (k.noBeard ? '' : MP.mouth) + MP.brows + MP.eyes + MP.nose;
+    return `<svg viewBox="0 0 100 100" aria-hidden="true">${k.bg || MP.bg}${k.behind || ''}${MP.shirt(k.shirt || '#f3f3ef', k.collar || '#ffffff')}${MP.neck('#b97b55')}${MP.ears('#c58a63')}${MP.head('#d69a72', '#e2ab85')}${k.noShine ? '' : MP.shine}${face}${MP.compass}${k.front || ''}</svg>`;
+  }
+  const MV = () => mestreSVG();
+
+  // Um visual está liberado quando a fase dele já foi vencida (ou no modo dev).
+  const skinOpen = k => k.phase === 0 || DEV() || save.stars[k.phase - 1] > 0;
+  // A fase n está liberada quando a anterior já foi vencida (ou no modo dev).
+  const phaseOpen = n => n === 1 || DEV() || save.stars[n - 2] > 0;
 
   // ACT guarda o que cada botão faz. Cada botão tem data-act='nome', e um único ouvinte de clique chama ACT[nome].
   const ACT = {};
@@ -2058,7 +2185,7 @@ h3 {
     let i = 0;
     const render = () =>
       showScreen(
-        `<div class="dlg" role="dialog" aria-label="${who}"><div class="dlg-head"><div class="avatar">${MESTRE_SVG}</div><div><div class="who">${who}</div><div class="step">${i + 1} de ${lines.length}</div></div></div><p class="dlg-text">${lines[i]}</p><div class="row end"><button class="btn primary" data-act="dlgNext" autofocus>${i < lines.length - 1 ? 'Continuar' : 'Vamos lá!'}</button></div></div>`,
+        `<div class="dlg" role="dialog" aria-label="${who}"><div class="dlg-head"><div class="avatar">${MV()}</div><div><div class="who">${who}</div><div class="step">${i + 1} de ${lines.length}</div></div></div><p class="dlg-text">${lines[i]}</p><div class="row end"><button class="btn primary" data-act="dlgNext" autofocus>${i < lines.length - 1 ? 'Continuar' : 'Vamos lá!'}</button></div></div>`,
         'bottom',
       );
     ACT.dlgNext = () => {
@@ -2098,7 +2225,7 @@ h3 {
   function ask(q, done) {
     state = 'dialog';
     showScreen(
-      `<div class="card"><div class="dlg-head"><div class="avatar small">${MESTRE_SVG}</div><div class="eyebrow">Pergunta do Mestre Paulo Henrique</div></div><p class="qtext">${q.q}</p><div class="opts">${q.opts.map((o, i) => `<button class="opt" data-act="pick" data-arg="${i}"><span class="k">${'ABCD'[i]}</span><span>${o}</span></button>`).join('')}</div><div class="fb" id="fb" hidden></div></div>`,
+      `<div class="card"><div class="dlg-head"><div class="avatar small">${MV()}</div><div class="eyebrow">Pergunta do Mestre Paulo Henrique</div></div><p class="qtext">${q.q}</p><div class="opts">${q.opts.map((o, i) => `<button class="opt" data-act="pick" data-arg="${i}"><span class="k">${'ABCD'[i]}</span><span>${o}</span>${DEV() && i === q.correct ? '<span class="devtag">resposta</span>' : ''}</button>`).join('')}</div><div class="fb" id="fb" hidden></div></div>`,
     );
     ACT.pick = arg => {
       const i = +arg,
@@ -2208,7 +2335,7 @@ h3 {
   function menu() {
     bgMode();
     showScreen(
-      `<div class="title-card"><div class="eyebrow">Projeto Aplicado · Resolução de Problemas de Natureza Discreta</div><h1>O Cartógrafo<br>de Venn</h1><p class="lead">Reconstrua o censo do Arquipélago de Venn usando cardinalidade, o Princípio da Inclusão e Exclusão e Diagramas de Venn.</p><div class="menu-btns"><button class="btn primary big" data-act="story" autofocus>Jogar a história</button><button class="btn" data-act="map">Escolher fase</button><button class="btn" data-act="howto">Como jogar</button><button class="btn" data-act="credits">Créditos</button><button class="btn" data-act="music" data-music>${MUSIC.muted ? 'Música: desligada' : 'Música: ligada'}</button></div></div>`,
+      `<div class="title-card"><div class="eyebrow">Projeto Aplicado · Resolução de Problemas de Natureza Discreta</div><h1>O Cartógrafo<br>de Venn</h1><p class="lead">Reconstrua o censo do Arquipélago de Venn usando cardinalidade, o Princípio da Inclusão e Exclusão e Diagramas de Venn.</p><div class="menu-btns"><button class="btn primary big" data-act="story" autofocus>Jogar a história</button><button class="btn" data-act="map">Escolher fase</button><button class="btn" data-act="howto">Como jogar</button><button class="btn" data-act="diff">Dificuldade: ${DF().nome}</button><button class="btn" data-act="skins">Visual do Mestre</button><button class="btn" data-act="credits">Créditos</button><div class="menu-sub"><button class="btn small" data-act="music" data-music>${MUSIC.muted ? 'Música: desligada' : 'Música: ligada'}</button><button class="btn small ${DEV() ? 'dev-on' : ''}" data-act="dev">${DEV() ? 'Modo dev: ligado' : 'Modo dev'}</button></div></div></div>`,
     );
   }
   ACT.menu = menu;
@@ -2220,13 +2347,56 @@ h3 {
   ACT.map = () => {
     bgMode();
     showScreen(
-      `<div class="card wide"><div class="eyebrow">Mapa do arquipélago</div><h2>Escolha uma fase</h2><div class="plist">${PMETA.map((m, i) => `<button class="prow" data-act="go" data-arg="${i + 1}"><span class="pn">${i + 1}</span><span class="pt"><b>${m.n}</b><small>${m.c}</small></span><span class="ps" aria-label="${save.stars[i]} de 3 estrelas">${'★'.repeat(save.stars[i])}<i>${'★'.repeat(3 - save.stars[i])}</i></span></button>`).join('')}</div><div class="row center"><button class="btn" data-act="menu">Voltar</button></div></div>`,
+      `<div class="card wide"><div class="eyebrow">Mapa do arquipélago</div><h2>Escolha uma fase</h2><div class="plist">${PMETA.map((m, i) => phaseOpen(i + 1) ? `<button class="prow" data-act="go" data-arg="${i + 1}"><span class="pn">${i + 1}</span><span class="pt"><b>${m.n}</b><small>${m.c}</small></span><span class="ps" aria-label="${save.stars[i]} de 3 estrelas">${'★'.repeat(save.stars[i])}<i>${'★'.repeat(3 - save.stars[i])}</i></span></button>` : `<button class="prow locked" disabled><span class="pn">${i + 1}</span><span class="pt"><b>${m.n}</b><small>Vença a Fase ${i} para liberar</small></span><span class="ps">Bloqueada</span></button>`).join('')}</div><div class="row center"><button class="btn" data-act="menu">Voltar</button></div></div>`,
     );
   };
-  ACT.go = n => startPhase(+n, true);
+  ACT.go = n => {
+    if (phaseOpen(+n)) startPhase(+n, true);
+  };
+
+  // Tela de dificuldade: escolher Fácil, Normal ou Difícil (vale para todas as fases).
+  ACT.diff = () =>
+    showScreen(
+      `<div class="card wide"><div class="eyebrow">Dificuldade</div><h2>Escolha o desafio</h2><div class="choice-list">${Object.entries(DIFFS).map(([id, d]) => `<button class="choice ${save.diff === id ? 'sel' : ''}" data-act="setDiff" data-arg="${id}"><span class="ci">${d.icon}</span><span class="ct"><b>${d.nome}</b><small>${d.desc}</small></span></button>`).join('')}</div><div class="row center"><button class="btn primary" data-act="menu" autofocus>Voltar</button></div></div>`,
+    );
+  ACT.setDiff = id => {
+    save.diff = id;
+    persist();
+    ACT.diff();
+  };
+
+  // Tela de visuais do Mestre: os bloqueados aparecem como silhueta com a fase que libera.
+  ACT.skins = () =>
+    showScreen(
+      `<div class="card wide"><div class="eyebrow">Visual do Mestre</div><h2>Escolha o visual do Mestre Paulo Henrique</h2><p class="muted">Vença as fases para liberar novos visuais.</p><div class="skins">${SKINS.map(k => {
+        const open = skinOpen(k);
+        return `<button class="skin ${open ? '' : 'locked'} ${save.skin === k.id ? 'sel' : ''}" ${open ? `data-act="equip" data-arg="${k.id}"` : 'disabled'}><div class="avatar">${mestreSVG(k.id)}</div><span>${open ? k.nome : '???'}</span>${save.skin === k.id ? '<span class="tag">Em uso</span>' : open ? '<small>Toque para usar</small>' : `<small>Vença a Fase ${k.phase}</small>`}</button>`;
+      }).join('')}</div><div class="row center"><button class="btn primary" data-act="menu" autofocus>Voltar</button></div></div>`,
+    );
+  ACT.equip = id => {
+    save.skin = id;
+    persist();
+    ACT.skins();
+  };
+  ACT.equipNow = id => {
+    save.skin = id;
+    persist();
+    const b = scr.querySelector('[data-act="equipNow"]');
+    if (b) {
+      b.textContent = 'Em uso!';
+      b.disabled = true;
+    }
+  };
+
+  // MODO DEV: libera todas as fases e visuais e mostra as respostas em cada fase (marcadas em verde).
+  ACT.dev = () => {
+    save.dev = !save.dev;
+    persist();
+    menu();
+  };
   ACT.howto = () =>
     showScreen(
-      `<div class="card wide"><div class="eyebrow">Como jogar</div><h2>O objetivo</h2><p>Você é o aprendiz do <b>Mestre Paulo Henrique</b> e precisa reconstruir o censo do Arquipélago de Venn. Cada território do mar é um conjunto do Diagrama de Venn: estar com o barco onde dois territórios se cruzam é estar na interseção.</p><h3>Controles</h3><ul class="howto"><li><b>Mover o barco:</b> setas ou W A S D. No celular, toque e segure onde quer que o barco vá.</li><li><b>Soltar carga</b> (fase 3): tecla ESPAÇO ou o botão na tela.</li><li><b>Responder:</b> clique na alternativa ou use as teclas 1 a 4.</li><li><b>Pausar:</b> botão ❚❚ ou tecla P. Pela pausa dá para rever as instruções da fase.</li></ul><h3>As fases</h3><ul class="howto">${PMETA.map((m, i) => `<li><b>${i + 1}. ${m.n}:</b> ${m.c}.</li>`).join('')}</ul><h3>Fórmulas do Mestre</h3><p><span class="formula">n(A ∪ B) = n(A) + n(B) − n(A ∩ B)</span></p><p><span class="formula">n(A ∪ B ∪ C) = n(A) + n(B) + n(C) − n(A ∩ B) − n(A ∩ C) − n(B ∩ C) + n(A ∩ B ∩ C)</span></p><p class="muted">Cada fase dá até 3 estrelas: 3 sem erros, 2 com até dois erros, 1 com mais.</p><div class="row center"><button class="btn primary" data-act="menu" autofocus>Voltar</button></div></div>`,
+      `<div class="card wide"><div class="eyebrow">Como jogar</div><h2>O objetivo</h2><p>Você é o aprendiz do <b>Mestre Paulo Henrique</b> e precisa reconstruir o censo do Arquipélago de Venn. Cada território do mar é um conjunto do Diagrama de Venn: estar com o barco onde dois territórios se cruzam é estar na interseção.</p><h3>Controles</h3><ul class="howto"><li><b>Mover o barco:</b> setas ou W A S D. No celular, toque e segure onde quer que o barco vá.</li><li><b>Soltar carga</b> (fase 3): tecla ESPAÇO ou o botão na tela.</li><li><b>Responder:</b> clique na alternativa ou use as teclas 1 a 4.</li><li><b>Pausar:</b> botão ❚❚ ou tecla P. Pela pausa dá para rever as instruções da fase.</li></ul><h3>As fases</h3><ul class="howto">${PMETA.map((m, i) => `<li><b>${i + 1}. ${m.n}:</b> ${m.c}.</li>`).join('')}</ul><h3>Fórmulas do Mestre</h3><p><span class="formula">n(A ∪ B) = n(A) + n(B) − n(A ∩ B)</span></p><p><span class="formula">n(A ∪ B ∪ C) = n(A) + n(B) + n(C) − n(A ∩ B) − n(A ∩ C) − n(B ∩ C) + n(A ∩ B ∩ C)</span></p><p class="muted">Cada fase dá até 3 estrelas: 3 sem erros, 2 com até dois erros, 1 com mais.</p><h3>Dificuldade, visuais e modo dev</h3><ul class="howto"><li><b>Dificuldade:</b> Fácil, Normal ou Difícil, no menu. Muda o tempo, as rochas, a correnteza, a névoa e os corações.</li><li><b>Visual do Mestre:</b> cada fase vencida libera um visual novo e a próxima fase.</li><li><b>Modo dev:</b> libera tudo e mostra as respostas marcadas em verde. Serve para demonstrações.</li></ul><div class="row center"><button class="btn primary" data-act="menu" autofocus>Voltar</button></div></div>`,
     );
   ACT.credits = () =>
     showScreen(
@@ -2264,6 +2434,8 @@ h3 {
       p.init();
       phase = p;
       hud.name.textContent = p.name;
+      $('#diffBadge').textContent = DF().nome;
+      $('#devBadge').hidden = !DEV();
       p.hud();
       if (intro)
         dialog(p.intro, () => {
@@ -2279,6 +2451,8 @@ h3 {
     state = 'result';
     hud.act.hidden = true;
     const stars = errors === 0 ? 3 : errors <= 2 ? 2 : 1;
+    // Primeira vitória nesta fase (fora do modo dev) libera o visual dela.
+    const novo = !DEV() && save.stars[phaseIdx - 1] === 0 ? SKINS.find(k => k.phase === phaseIdx) : null;
     if (stars > save.stars[phaseIdx - 1]) {
       save.stars[phaseIdx - 1] = stars;
       persist();
@@ -2288,7 +2462,7 @@ h3 {
     dialog(phase.outro, () => {
       state = 'result';
       showScreen(
-        `<div class="card result"><div class="eyebrow">${phase.name}</div><h2>Fase concluída!</h2><div class="stars" aria-label="${stars} de 3 estrelas">${[1, 2, 3].map(i => `<span class="${i <= stars ? 'on' : ''}">★</span>`).join('')}</div><p class="muted">${errors === 0 ? 'Nenhum erro. Trabalho de mestre!' : `${errors} erro${errors > 1 ? 's' : ''} nesta fase.`}</p><div class="row center"><button class="btn primary" data-act="next" autofocus>${lastP ? 'Ver o final' : 'Próxima fase'}</button><button class="btn" data-act="retry">Jogar de novo</button><button class="btn" data-act="map">Mapa de fases</button></div></div>`,
+        `<div class="card result"><div class="eyebrow">${phase.name}</div><h2>Fase concluída!</h2><div class="stars" aria-label="${stars} de 3 estrelas">${[1, 2, 3].map(i => `<span class="${i <= stars ? 'on' : ''}">★</span>`).join('')}</div><p class="muted">${errors === 0 ? 'Nenhum erro. Trabalho de mestre!' : `${errors} erro${errors > 1 ? 's' : ''} nesta fase.`}</p>${novo ? `<div class="unlock"><div class="avatar">${mestreSVG(novo.id)}</div><div><b>Novo visual liberado: ${novo.nome}!</b><div class="row"><button class="btn small" data-act="equipNow" data-arg="${novo.id}">Usar agora</button></div></div></div>` : ''}<div class="row center"><button class="btn primary" data-act="next" autofocus>${lastP ? 'Ver o final' : 'Próxima fase'}</button><button class="btn" data-act="retry">Jogar de novo</button><button class="btn" data-act="map">Mapa de fases</button></div></div>`,
       );
     });
   }
@@ -2300,7 +2474,7 @@ h3 {
     hud.act.hidden = true;
     SFX.bad();
     showScreen(
-      `<div class="card result"><div class="eyebrow">${phase.name}</div><h2>${reason}</h2><div class="avatar big">${MESTRE_SVG}</div><p>“Calma, meninos! Todo cartógrafo se perde algumas vezes. Revisem a regra e tentem de novo.” <span class="muted">— Mestre Paulo Henrique</span></p><div class="row center"><button class="btn primary" data-act="retry" autofocus>Tentar de novo</button><button class="btn" data-act="help2">Rever instruções</button><button class="btn" data-act="map">Mapa de fases</button></div></div>`,
+      `<div class="card result"><div class="eyebrow">${phase.name}</div><h2>${reason}</h2><div class="avatar big">${MV()}</div><p>“Calma, meninos! Todo cartógrafo se perde algumas vezes. Revisem a regra e tentem de novo.” <span class="muted">— Mestre Paulo Henrique</span></p><div class="row center"><button class="btn primary" data-act="retry" autofocus>Tentar de novo</button><button class="btn" data-act="help2">Rever instruções</button><button class="btn" data-act="map">Mapa de fases</button></div></div>`,
     );
   }
   ACT.next = () => {
@@ -2469,7 +2643,7 @@ h3 {
    *   P.hud()           -> atualiza o painel de cima
    */
   function Phase1() {
-    const P = { name: 'Fase 1 · Resgate', errors: 0, time: 130, delivered: 0, total: 0 };
+    const P = { name: 'Fase 1 · Resgate', errors: 0, time: DF().p1Time, delivered: 0, total: 0 };
     P.intro = [
       'Fase 1, o Resgate. A tempestade jogou moradores no mar! Cada náufrago tem uma etiqueta dizendo a que guilda pertence.',
       'Encoste o barco num náufrago para pegá-lo e leve até o <b>píer da região certa</b> do diagrama. Os píeres de dentro dos territórios não têm nome: você precisa saber pela posição.',
@@ -2477,6 +2651,8 @@ h3 {
       'Controles: setas ou W A S D. No celular, toque e segure onde quer que o barco vá. Cada batida numa rocha custa 3 segundos, e os redemoinhos puxam o barco. Você tem 130 segundos.',
       'Fique de olho no painel lá em cima: <span class="formula">n(F)</span> conta <b>todos</b> os Ferreiros, inclusive os que também são Navegantes. No final eu vou te fazer perguntas sobre o censo. Vai lá, meninos!',
     ];
+    // Ajusta o texto do tutorial aos números da dificuldade escolhida.
+    P.intro[3] = P.intro[3].replace('3 segundos', DF().hit + (DF().hit > 1 ? ' segundos' : ' segundo')).replace('130 segundos', DF().p1Time + ' segundos');
     P.outro = [
       'Excelente, meninos! O primeiro registro do censo está pronto. Percebeu? Quem está na interseção entra na conta de F <b>e</b> na conta de N.',
       'É por isso que, para contar a união sem repetir ninguém, precisamos descontar a interseção uma vez. No Corredor dos Portões você vai usar essa ideia, só que bem mais rápido.',
@@ -2549,7 +2725,7 @@ h3 {
       const tp = (x, y) => (land ? { x, y } : { x: y, y: x });
       const s0 = tp(66, 534);
       b = Boat(s0.x, s0.y);
-      rocks = P1_ROCKS.map(([x, y, rr]) => {
+      rocks = P1_ROCKS.filter((_, i) => DF().rocks >= 1 || i % 2 === 0).map(([x, y, rr]) => {
         const q = tp(x, y);
         return makeRock(q.x, q.y, rr);
       });
@@ -2652,8 +2828,8 @@ h3 {
         if (rockCollide(b, k) && b.hitCd <= 0) {
           SFX.hit();
           b.hitCd = 0.6;
-          P.time -= 3;
-          floatText(b.x, b.y - 24, '−3s', COL.bad);
+          P.time -= DF().hit;
+          floatText(b.x, b.y - 24, '−' + DF().hit + 's', COL.bad);
           shake();
         }
       for (const p of pass) {
@@ -2687,6 +2863,16 @@ h3 {
       whirls.forEach(drawWhirl);
       rocks.forEach(drawRock);
       docks.forEach(d => drawDock(d, !!carry));
+      // Modo dev: anel verde no píer certo do náufrago a bordo.
+      if (DEV() && carry) {
+        const d = docks.find(x => x.t === carry.t);
+        ctx.save();
+        ctx.strokeStyle = COL.ok;
+        ctx.lineWidth = 4;
+        circ(d.x, d.y, 34 + Math.sin(T * 5) * 3);
+        ctx.stroke();
+        ctx.restore();
+      }
       for (const p of pass) if (!p.done && p !== carry) drawPassenger(p.t, p.x, p.y);
       drawWake();
       drawBoat(b);
@@ -2698,7 +2884,7 @@ h3 {
       setTimer(P.time);
       setLives(0, 0);
       setInfo(
-        `<div class="stats"><span class="tf">n(F) = ${counts.A + counts.AB}</span><span class="tn">n(N) = ${counts.B + counts.AB}</span><span>n(F ∩ N) = ${counts.AB}</span><span>sem guilda = ${counts.N}</span><span class="dim">resgatados ${P.delivered}/${P.total}</span></div><div class="sub2">${carry ? `A bordo: <b>${PLABEL[carry.t]}</b>, ${LONG[carry.t]}. Leve até o píer da região certa.` : 'Encoste o barco num náufrago para resgatá-lo.'}</div>`,
+        `<div class="stats"><span class="tf">n(F) = ${counts.A + counts.AB}</span><span class="tn">n(N) = ${counts.B + counts.AB}</span><span>n(F ∩ N) = ${counts.AB}</span><span>sem guilda = ${counts.N}</span><span class="dim">resgatados ${P.delivered}/${P.total}</span></div><div class="sub2">${carry ? `A bordo: <b>${PLABEL[carry.t]}</b>, ${LONG[carry.t]}. Leve até o píer da região certa.${DEV() ? ` <span class="devans">Resposta: píer de ${REG[carry.t]}</span>` : ''}` : 'Encoste o barco num náufrago para resgatá-lo.'}</div>`,
       );
     };
     return P;
@@ -2755,7 +2941,7 @@ h3 {
    * O portão escolhido é a faixa onde o barco está: Math.floor(b.x / (LW / 3)) -> 0, 1 ou 2.
    */
   function Phase2() {
-    const P = { name: 'Fase 2 · Corredor dos Portões', errors: 0, lives: 3, scroll: 0 };
+    const P = { name: 'Fase 2 · Corredor dos Portões', errors: 0, lives: DF().lives, scroll: 0 };
     P.intro = [
       'Fase 2, o Corredor dos Portões. Para chegar à próxima região, o barco precisa atravessar um canal cheio de portões.',
       'Lá em cima aparece uma conta sobre os conjuntos F (Ferreiros) e N (Navegantes). Cada portão traz um número: passe pelo portão com a <b>resposta certa</b>.',
@@ -2782,7 +2968,7 @@ h3 {
     P.init = () => {
       b = Boat(LW / 2, LH - 70);
       b.ang = -Math.PI / 2;
-      speed = LH / 9.5;
+      speed = LH / DF().p2Start;
       types = shuffle([0, 0, 1, 1, 2, 3, 3]);
       spawnRow();
     };
@@ -2794,7 +2980,7 @@ h3 {
       cur = rows[rows.length - 1];
       spawned++;
       const pat = P2_PATTERNS[(spawned - 1) % P2_PATTERNS.length];
-      pat.rocks.forEach(([fx, fy]) => rocks.push(makeRock(fx * LW, -30 - fy * LH, 17)));
+      pat.rocks.slice(0, DF().p2Rocks).forEach(([fx, fy]) => rocks.push(makeRock(fx * LW, -30 - fy * LH, 17)));
       if (pat.whirl) whirls.push({ x: pat.whirl[0] * LW, y: -30 - pat.whirl[1] * LH, r: 40 });
     }
     function hurt() {
@@ -2837,7 +3023,7 @@ h3 {
             flash('ok');
             floatText(b.x, b.y - 36, 'Portão certo!', COL.ok);
             elogioRaro();
-            speed = Math.min(speed * 1.04, LH / 7.5);
+            speed = Math.min(speed * 1.04, LH / DF().p2Max);
           } else {
             P.errors++;
             P.lives--;
@@ -2891,6 +3077,8 @@ h3 {
             fill = 'rgba(84,20,26,.95)';
           }
         }
+        // Modo dev: o portão certo fica com borda verde antes de passar.
+        if (DEV() && !r.res && i === r.correct) stroke = COL.ok;
         ctx.strokeStyle = 'rgba(234,242,238,.55)';
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -2945,13 +3133,13 @@ h3 {
       drawBoat(b);
     };
     P.hud = () => {
-      setLives(P.lives, 3);
+      setLives(P.lives, DF().lives);
       setTimer(null);
       const head = `<div class="eyebrow">Portão ${spawned} de ${total}</div>`;
       setInfo(
         head +
           (cur && !cur.res
-            ? `<div class="qline">${cur.q.text}</div>`
+            ? `<div class="qline">${cur.q.text}</div>${DEV() ? `<span class="devans">Resposta: ${cur.vals[cur.correct]}</span>` : ''}`
             : `<div class="qline dim">${endIn != null ? 'Fim do corredor!' : 'Prepare-se para o próximo portão…'}</div>`),
       );
     };
@@ -2966,13 +3154,14 @@ h3 {
    * o código testa se a posição do barco passa no teste daquela missão.
    */
   function Phase3() {
-    const P = { name: 'Fase 3 · Neblina', errors: 0, lives: 3 };
+    const P = { name: 'Fase 3 · Neblina', errors: 0, lives: DF().lives };
     P.intro = [
       'Fase 3, a Neblina. Aqui vivem <b class="tn">Navegantes (N)</b> e <b class="ta">Alquimistas (A)</b>. A névoa cobriu tudo e você só enxerga perto do barco.',
       'Cada missão pede para entregar suprimentos a um grupo de moradores. Navegue até a região certa do diagrama e solte a carga com <b>ESPAÇO</b> ou com o botão <b>Soltar carga</b>.',
       'Leia a notação com cuidado: <span class="formula">N − A</span> é só N, fora da interseção. <span class="formula">N ∩ A</span> é a interseção. <span class="formula">N ∪ A</span> é qualquer ponto dentro de pelo menos um território. <span class="formula">Aᶜ</span> é o complemento de A: tudo que está fora de A.',
       'As bordas dos territórios brilham de leve na névoa: use-as para se guiar. Rochas e redemoinhos estão escondidos na névoa: cada batida tira 2 segundos. Cada missão tem 20 segundos, e cada erro custa um coração. Atenção, meninos!',
     ];
+    P.intro = P.intro.map(t => t.replace('tira 2 segundos', 'tira ' + DF().hit3 + (DF().hit3 > 1 ? ' segundos' : ' segundo')).replace('tem 20 segundos', 'tem ' + DF().p3Time + ' segundos'));
     P.outro = [
       'Isso aí, meninos! A névoa baixou e vocês não se perderam! A diferença entre "N" e "só N" é a que mais confunde os estudantes, e vocês dominaram.',
       'Agora vem o mais difícil: o Templo das Três Guildas, onde os três territórios se cruzam ao mesmo tempo.',
@@ -3029,7 +3218,7 @@ h3 {
       whirls,
       missions,
       mi = 0,
-      mt = 20,
+      mt = DF().p3Time,
       hl = null,
       lift = 0,
       lock = 0,
@@ -3054,7 +3243,7 @@ h3 {
       const tp = (x, y) => (land ? { x, y } : { x: y, y: x });
       const s0 = tp(66, 534);
       b = Boat(s0.x, s0.y);
-      rocks = P3_ROCKS.map(([x, y, rr]) => {
+      rocks = P3_ROCKS.filter((_, i) => DF().rocks >= 1 || i % 2 === 0).map(([x, y, rr]) => {
         const q = tp(x, y);
         return makeRock(q.x, q.y, rr);
       });
@@ -3098,7 +3287,7 @@ h3 {
         }
       }
       mi++;
-      mt = 20;
+      mt = DF().p3Time;
       lock = 0.4;
       if (mi >= missions.length) {
         endIn = 1.8;
@@ -3133,8 +3322,8 @@ h3 {
           SFX.hit();
           b.hitCd = 0.6;
           shake();
-          mt -= 2;
-          floatText(b.x, b.y - 24, '−2s', COL.bad);
+          mt -= DF().hit3;
+          floatText(b.x, b.y - 24, '−' + DF().hit3 + 's', COL.bad);
         }
       P.hud();
     };
@@ -3148,13 +3337,18 @@ h3 {
       drawBoat(b, COL.brass);
       const fa = 0.95 * (1 - lift);
       if (fa > 0.01) {
-        const g = ctx.createRadialGradient(b.x, b.y, 42, b.x, b.y, 125);
+        const g = ctx.createRadialGradient(b.x, b.y, 42 * DF().fog, b.x, b.y, 125 * DF().fog);
         g.addColorStop(0, 'rgba(4,14,20,0)');
         g.addColorStop(1, `rgba(4,14,20,${fa.toFixed(3)})`);
         ctx.fillStyle = g;
         ctx.fillRect(-LW, -LH, LW * 3, LH * 3);
       }
       if (hl) fillRegion(U, hl.test, hl.color, 0.42 * Math.min(1, hl.t));
+      // Modo dev: a região da missão fica acesa em verde.
+      if (DEV() && endIn == null && missions[mi]) {
+        const m = missions[mi];
+        fillRegion(U, (x, y) => m.test(inN(x, y), inA(x, y)), COL.ok, 0.25);
+      }
       ctx.save();
       ctx.globalAlpha = 0.3 + 0.1 * Math.sin(T * 2);
       ctx.lineWidth = 2;
@@ -3168,7 +3362,7 @@ h3 {
       drawLabel(A, 0.8);
     };
     P.hud = () => {
-      setLives(P.lives, 3);
+      setLives(P.lives, DF().lives);
       setTimer(endIn != null ? null : mt);
       if (endIn != null) {
         setInfo(
@@ -3178,7 +3372,7 @@ h3 {
       }
       const m = missions[mi];
       setInfo(
-        `<div class="eyebrow">Missão ${mi + 1} de ${missions.length}</div><div class="qline">Entregue suprimentos para <b>${m.txt}</b> <span class="formula">${m.nota}</span></div>`,
+        `<div class="eyebrow">Missão ${mi + 1} de ${missions.length}</div><div class="qline">Entregue suprimentos para <b>${m.txt}</b> <span class="formula">${m.nota}</span></div>${DEV() ? '<span class="devans">Resposta: região acesa em verde no mapa</span>' : ''}`,
       );
     };
     return P;
@@ -3200,7 +3394,7 @@ h3 {
    */
   function Phase4() {
     const D = VARS[ri(0, VARS.length - 1)];
-    const P = { name: 'Fase 4 · Templo das Três Guildas', errors: 0, lives: 3 };
+    const P = { name: 'Fase 4 · Templo das Três Guildas', errors: 0, lives: DF().lives };
     P.intro = [
       'Fase 4, o Templo das Três Guildas. Aqui os três territórios se cruzam: <b class="tf">Ferreiros (F)</b>, <b class="tn">Navegantes (N)</b> e <b class="ta">Alquimistas (A)</b>.',
       `O reino tem <b>${D.tot} moradores</b>. As outras sete informações do censo estão em pergaminhos espalhados pelo mapa, cada um dentro da região a que se refere.`,
@@ -3258,10 +3452,10 @@ h3 {
         R: c.r * 0.64,
         k: 0.85,
         ph: rnd(0, 6.28),
-        w: (i % 2 ? -1 : 1) * rnd(0.75, 0.95),
+        w: (i % 2 ? -1 : 1) * rnd(0.75, 0.95) * DF().serp,
         seg: [],
       }));
-      serp.push({ cx, cy: (F.y + N.y + A.y) / 3, R: r * 0.42, k: 1, ph: 0, w: -1, seg: [] });
+      serp.push({ cx, cy: (F.y + N.y + A.y) / 3, R: r * 0.42, k: 1, ph: 0, w: -DF().serp, seg: [] });
       b = Boat(U.x + 44, U.y + U.h - 44);
     };
     function questions() {
@@ -3468,10 +3662,10 @@ h3 {
       [F, N, A].forEach(c => drawLabel(c));
     };
     P.hud = () => {
-      setLives(P.lives, 3);
+      setLives(P.lives, DF().lives);
       setTimer(null);
       setInfo(
-        `<div class="stats">${clues.map(c => `<span class="${c.got ? '' : 'dim'}">${c.label} = ${c.got ? c.val : '?'}</span>`).join('')}</div><div class="sub2">Pergaminhos ${got}/7 · n(U) = ${D.tot} moradores</div>`,
+        `<div class="stats">${clues.map(c => `<span class="${c.got ? '' : 'dim'}">${c.label} = ${c.got || DEV() ? c.val : '?'}</span>`).join('')}</div><div class="sub2">Pergaminhos ${got}/7 · n(U) = ${D.tot} moradores</div>${DEV() ? `<span class="devans">Resposta: n(F ∪ N ∪ A) = ${D.F + D.N + D.A - D.FN - D.FA - D.NA + D.FNA}</span>` : ''}`,
       );
     };
     return P;
@@ -3582,7 +3776,7 @@ h3 {
    * A Névoa tem 6 de vida (6 acertos para vencer) e fica mais agressiva conforme perde vida.
    */
   function Phase5() {
-    const P = { name: 'Fase 5 · A Névoa do Caos', errors: 0, lives: 5, hp: 6 };
+    const P = { name: 'Fase 5 · A Névoa do Caos', errors: 0, lives: DF().lives + 2, hp: 6 };
     P.intro = [
       'Lá está ela: a <b>Névoa do Caos</b>, a tempestade que apagou o censo! Ela quer embaralhar tudo de novo.',
       'Ela vai lançar perguntas sobre tudo o que você aprendeu. A pergunta e as alternativas aparecem lá em cima, e no mar surgem esferas <b>A, B, C e D</b>. Pilote até a esfera da resposta certa.',
@@ -3703,7 +3897,7 @@ h3 {
       if (state !== 'play') return;
       dropT -= dt;
       if (dropT <= 0) {
-        dropT = Math.max(0.28, 0.8 - (6 - P.hp) * 0.09);
+        dropT = Math.max(0.28, 0.8 - (6 - P.hp) * 0.09) * DF().p5;
         const n = P.hp <= 4 ? 2 : 1;
         for (let k = 0; k < n; k++)
           drops.push({
@@ -3725,7 +3919,7 @@ h3 {
       drops = drops.filter(d => !d.dead && d.y < LH + 20);
       boltT -= dt;
       if (boltT <= 0) {
-        boltT = rnd(2.2, 3.4);
+        boltT = rnd(2.2, 3.4) * DF().p5;
         bolts.push({
           x: clamp(b.x + rnd(-50, 50), 30, LW - 30),
           warn: 1,
@@ -3901,6 +4095,13 @@ h3 {
         const y = o.y + Math.sin(T * 2 + o.ph) * 4;
         ctx.save();
         ctx.translate(o.x, y);
+        // Modo dev: anel verde na esfera da resposta certa.
+        if (DEV() && q && o.i === q.correct) {
+          ctx.strokeStyle = COL.ok;
+          ctx.lineWidth = 4;
+          circ(0, 0, 33 + Math.sin(T * 5) * 2);
+          ctx.stroke();
+        }
         ctx.shadowColor = COL.brass;
         ctx.shadowBlur = 18;
         const g = ctx.createRadialGradient(-7, -7, 2, 0, 0, 22);
@@ -3960,13 +4161,13 @@ h3 {
       drawBoat(b);
     };
     P.hud = () => {
-      setLives(P.lives, 5);
+      setLives(P.lives, DF().lives + 2);
       setTimer(null);
       const head = `<div class="eyebrow">${q ? `Pergunta ${qn} · ` : ''}Névoa ${P.hp}/6</div>`;
       if (q)
         setInfo(
           head +
-            `<div class="qline">${q.q}</div><ol class="optl">${q.opts.map((o, i) => `<li><span class="k">${'ABCD'[i]}</span><span>${o}</span></li>`).join('')}</ol>`,
+            `<div class="qline">${q.q}</div><ol class="optl">${q.opts.map((o, i) => `<li><span class="k">${'ABCD'[i]}</span><span>${o}</span></li>`).join('')}</ol>${DEV() ? `<span class="devans">Resposta: ${'ABCD'[q.correct]}</span>` : ''}`,
         );
       else
         setInfo(
