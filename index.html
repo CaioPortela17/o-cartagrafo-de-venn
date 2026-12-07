@@ -747,6 +747,18 @@ h3 {
   #lives { margin-right: auto; }
   #diffBadge { font-size: 11px; padding: 2px 8px; }
 }
+
+/* ---------- Revisão do Mestre (antes de cada fase) ---------- */
+.review { max-width: 780px; }
+.review .rv-grid { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 18px; align-items: center; margin-top: 10px; }
+.review svg.venn { width: 100%; height: auto; display: block; }
+.review p { margin: 0 0 8px; line-height: 1.55; }
+.review .ex { background: #07202b; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-top: 8px; line-height: 1.6; }
+.review .ex b { color: var(--code); }
+.review table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+.review td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.review td:first-child { white-space: nowrap; color: var(--code); font-weight: 800; }
+@media (max-width: 640px) { .review .rv-grid { grid-template-columns: 1fr; } .review svg.venn { max-width: 260px; margin: 0 auto; } }
 </style>
 </head>
 <body>
@@ -859,14 +871,15 @@ h3 {
    *   p2Rocks = quantas rochas por portão · p3Time = tempo por missão da Neblina · hit3 = segundos perdidos na Neblina
    *   fog = tamanho da área visível na Neblina · serp = velocidade das serpentes · lives = corações (fases 2 a 4)
    *   p5 = intervalo entre gotas e raios no chefão (maior = mais calmo)
+   *   think = segundos de calma para ler e calcular quando aparece uma pergunta (fases 2 e 5)
    */
   const DIFFS = {
     facil: { nome: 'Fácil', icon: 'I', desc: 'Mais tempo, metade das rochas, redemoinhos fracos e 4 corações.',
-      p1Time: 180, hit: 1, rocks: 0.5, whirl: 0.55, p2Start: 12, p2Max: 9.5, p2Rocks: 2, p3Time: 30, hit3: 1, fog: 1.35, serp: 0.65, lives: 4, p5: 1.5 },
+      think: 10, p1Time: 180, hit: 1, rocks: 0.5, whirl: 0.55, p2Start: 12, p2Max: 9.5, p2Rocks: 2, p3Time: 30, hit3: 1, fog: 1.35, serp: 0.65, lives: 4, p5: 1.5 },
     normal: { nome: 'Normal', icon: 'II', desc: 'O desafio pensado para a turma.',
-      p1Time: 130, hit: 3, rocks: 1, whirl: 1, p2Start: 9.5, p2Max: 7.5, p2Rocks: 9, p3Time: 20, hit3: 2, fog: 1, serp: 1, lives: 3, p5: 1 },
+      think: 6, p1Time: 130, hit: 3, rocks: 1, whirl: 1, p2Start: 9.5, p2Max: 7.5, p2Rocks: 9, p3Time: 20, hit3: 2, fog: 1, serp: 1, lives: 3, p5: 1 },
     dificil: { nome: 'Difícil', icon: 'III', desc: 'Pouco tempo, correnteza rápida, névoa fechada e só 2 corações.',
-      p1Time: 100, hit: 5, rocks: 1, whirl: 1.3, p2Start: 7.5, p2Max: 6, p2Rocks: 9, p3Time: 14, hit3: 3, fog: 0.85, serp: 1.25, lives: 2, p5: 0.75 },
+      think: 3, p1Time: 100, hit: 5, rocks: 1, whirl: 1.3, p2Start: 7.5, p2Max: 6, p2Rocks: 9, p3Time: 14, hit3: 3, fog: 0.85, serp: 1.25, lives: 2, p5: 0.75 },
   };
   const DF = () => DIFFS[save.diff] || DIFFS.normal;
   const DEV = () => !!save.dev;
@@ -1796,16 +1809,28 @@ h3 {
   }
 
   // REDEMOINHO: perto dele, o barco é puxado para o centro e empurrado de lado (efeito de giro).
+  // Se o barco cai no CENTRO do redemoinho, devolve true (a fase decide a punição) e o barco é arremessado para fora.
   function whirlPull(b, w, dt) {
     const dx = w.x - b.x,
       dy = w.y - b.y,
       d = Math.hypot(dx, dy),
       R = w.r * 1.6;
+    w.cd = Math.max(0, (w.cd || 0) - dt);
     if (d < R && d > 1) {
       const k = (1 - d / R) * DF().whirl;
       b.vx += ((dx / d) * 350 - (dy / d) * 430) * k * dt;
       b.vy += ((dy / d) * 350 + (dx / d) * 430) * k * dt;
     }
+    if (d < w.r * 0.35 && w.cd <= 0) {
+      w.cd = 1.5;
+      const a = Math.random() * Math.PI * 2;
+      b.vx = Math.cos(a) * 320;
+      b.vy = Math.sin(a) * 320;
+      SFX.hit();
+      shake();
+      return true;
+    }
+    return false;
   }
 
   // Desenha um píer. 'glow' = brilho quando o barco está carregando alguém.
@@ -2314,16 +2339,58 @@ h3 {
     'Bem-vindo ao Arquipélago de Venn, jovem cartógrafo! Eu sou o <b>Mestre Paulo Henrique</b>, mapeador real há quarenta anos, e a partir de hoje você é meu aprendiz.',
     'Neste reino vivem três guildas: os <b class="tf">Ferreiros</b>, os <b class="tn">Navegantes</b> e os <b class="ta">Alquimistas</b>. Cada guilda domina um território do mar, e os territórios se sobrepõem. Quem mora onde dois territórios se cruzam pertence às duas guildas.',
     'Ontem à noite, a <b>Névoa do Caos</b> varreu o reino e apagou o Grande Censo. Sem saber quantos moradores há em cada guilda, o rei não consegue dividir comida, barcos e ouro entre elas.',
+    'O mais estranho: essa névoa não é natural. Ela só apagou o censo, mais nada. Alguém queria que esses números sumissem, e vamos descobrir quem.',
     'Para reconstruir o censo, vamos usar as ferramentas de todo bom cartógrafo: a <b>cardinalidade</b>, que conta os elementos de um conjunto; o <b>Diagrama de Venn</b>, que mostra onde cada um mora; e o <b>Princípio da Inclusão e Exclusão</b>, que garante que ninguém seja contado duas vezes.',
     'Durante toda a viagem eu vou estar com vocês pela minha <b>luneta mágica</b>. Sempre que vocês errarem, eu apareço lá em cima para mostrar a conta certa. E, de vez em quando, para comemorar um acerto.',
     'Peguem o leme, meninos! Vamos reconstruir o censo território por território e, no fim, enfrentar a própria Névoa.',
   ];
 
+  /*
+   * REVISÃO DO MESTRE: antes de cada fase, uma explicação curta do conceito com um exemplo resolvido.
+   * Correção pedida pelos avaliadores: quem não sabe o conteúdo agora aprende antes de jogar.
+   */
+  function venn2(a, ab, b, out, la, lb) {
+    const t = (x, y, v, c) => `<text x="${x}" y="${y}" text-anchor="middle" font-size="15" font-weight="800" fill="${c || '#eaf2ee'}">${v}</text>`;
+    return `<svg class="venn" viewBox="0 0 260 170" aria-hidden="true"><rect x="2" y="2" width="256" height="166" rx="10" fill="none" stroke="#e0b04f" stroke-dasharray="6 5"/><text x="12" y="20" font-size="12" font-weight="800" fill="#e0b04f">U</text><circle cx="100" cy="88" r="62" fill="rgba(239,125,69,.22)" stroke="#ef7d45" stroke-width="3"/><circle cx="160" cy="88" r="62" fill="rgba(70,179,234,.22)" stroke="#46b3ea" stroke-width="3"/>${t(72, 93, a)}${t(130, 93, ab, '#ffe3a3')}${t(188, 93, b)}${t(232, 158, out, '#9bb5b0')}${t(72, 30, la, '#ef7d45')}${t(188, 30, lb, '#46b3ea')}</svg>`;
+  }
+  function venn3(nums) {
+    const t = (x, y, v, c) => `<text x="${x}" y="${y}" text-anchor="middle" font-size="13.5" font-weight="800" fill="${c || '#eaf2ee'}">${v}</text>`;
+    return `<svg class="venn" viewBox="0 0 260 210" aria-hidden="true"><circle cx="100" cy="80" r="58" fill="rgba(239,125,69,.2)" stroke="#ef7d45" stroke-width="3"/><circle cx="160" cy="80" r="58" fill="rgba(70,179,234,.2)" stroke="#46b3ea" stroke-width="3"/><circle cx="130" cy="130" r="58" fill="rgba(143,212,94,.2)" stroke="#8fd45e" stroke-width="3"/>${t(78, 66, nums[0])}${t(182, 66, nums[1])}${t(130, 178, nums[2])}${t(130, 60, nums[3])}${t(100, 122, nums[4])}${t(160, 122, nums[5])}${t(130, 102, nums[6], '#ffe3a3')}${t(52, 30, 'F', '#ef7d45')}${t(208, 30, 'N', '#46b3ea')}${t(130, 205, 'A', '#8fd45e')}</svg>`;
+  }
+  const REVIEW = {
+    1: { t: 'Cardinalidade e as regiões do Venn',
+      fig: () => venn2('Ana<tspan x="72" dy="17">Caio</tspan>', 'Bia', 'Davi', 'Edu', 'F', 'N'),
+      body: '<p><b>Cardinalidade</b> é a quantidade de elementos de um conjunto: escrevemos <span class="formula">n(F)</span>.</p><p>No diagrama, cada círculo é um conjunto. Quem está onde os círculos se cruzam pertence aos <b>dois</b>: é a interseção <span class="formula">F ∩ N</span>. Quem está fora de tudo não pertence a nenhum.</p><div class="ex">Exemplo: F = {Ana, Bia, Caio} e N = {Bia, Davi}.<br><b>n(F) = 3</b>, porque a Bia também conta em F. <b>n(N) = 2</b>. <b>n(F ∩ N) = 1</b>, só a Bia.<br>O Edu não está em nenhum: fica fora dos círculos.</div>' },
+    2: { t: 'Inclusão e exclusão com 2 conjuntos',
+      fig: () => venn2(17, 8, 10, 5, 'Futebol', 'Vôlei'),
+      body: '<p>Se somarmos n(A) + n(B), quem está na interseção é contado <b>duas vezes</b>. Por isso descontamos a interseção uma vez:</p><p><span class="formula">n(A ∪ B) = n(A) + n(B) − n(A ∩ B)</span></p><div class="ex">Exemplo: numa turma de 40, 25 gostam de futebol, 18 de vôlei e 8 dos dois.<br>União: 25 + 18 − 8 = <b>35</b>. Nenhum dos dois: 40 − 35 = <b>5</b>.<br>Só futebol: 25 − 8 = <b>17</b>. Só vôlei: 18 − 8 = <b>10</b>.</div><p class="muted">Nesta fase a correnteza para a cada portão e você tem alguns segundos para calcular.</p>' },
+    3: { t: 'Regiões e notação de conjuntos',
+      fig: () => venn2('N − A', 'N ∩ A', 'A − N', '(N ∪ A)ᶜ', 'N', 'A'),
+      body: '<table><tr><td>N ∩ A</td><td>interseção: está em N <b>e</b> em A</td></tr><tr><td>N − A</td><td>diferença: está em N, mas <b>não</b> em A ("só N")</td></tr><tr><td>N ∪ A</td><td>união: está em N <b>ou</b> em A (pelo menos um)</td></tr><tr><td>Aᶜ</td><td>complemento: tudo que <b>não</b> está em A</td></tr><tr><td>(N ∪ A)ᶜ</td><td>fora dos dois</td></tr></table><div class="ex">Cuidado: <b>N</b> é o círculo inteiro, incluindo a interseção. <b>N − A</b> é só a parte de N que fica fora de A.</div>' },
+    4: { t: 'Inclusão e exclusão com 3 conjuntos',
+      fig: () => venn3([30, 22, 17, 10, 5, 3, 5]),
+      body: '<p><span class="formula">n(F ∪ N ∪ A) = n(F) + n(N) + n(A) − n(F ∩ N) − n(F ∩ A) − n(N ∩ A) + n(F ∩ N ∩ A)</span></p><p>Quem está nas três é somado 3 vezes e descontado 3 vezes. Por isso o centro volta no final.</p><div class="ex">Exemplo: n(F) = 50, n(N) = 40, n(A) = 30, n(F ∩ N) = 15, n(F ∩ A) = 10, n(N ∩ A) = 8, n(F ∩ N ∩ A) = 5.<br>50 + 40 + 30 − 15 − 10 − 8 + 5 = <b>92</b>.<br>No diagrama, o centro é 5 e "só F" é 50 − 15 − 10 + 5 = <b>30</b>.</div>' },
+    5: { t: 'Revisão geral para o chefão',
+      fig: () => venn2('A − B', 'A ∩ B', 'B − A', 'nenhum', 'A', 'B'),
+      body: '<p><span class="formula">n(A ∪ B) = n(A) + n(B) − n(A ∩ B)</span></p><p><span class="formula">nenhum = total − n(A ∪ B)</span> · <span class="formula">só A = n(A) − n(A ∩ B)</span></p><p>Se A e B não têm nada em comum (disjuntos), a interseção é 0 e a união é só a soma. Se A está dentro de B, a união é o próprio B.</p><div class="ex">Dica: a Névoa espera alguns segundos a cada pergunta. Leia com calma, faça a conta e só depois pilote até a esfera.</div>' },
+  };
+  function review(n, done) {
+    const r = REVIEW[n];
+    state = 'dialog';
+    showScreen(
+      `<div class="card review"><div class="dlg-head"><div class="avatar small">${MV()}</div><div><div class="eyebrow">Revisão do Mestre · Fase ${n}</div><h2>${r.t}</h2></div></div><div class="rv-grid">${r.fig()}<div>${r.body}</div></div><div class="row end"><button class="btn primary" data-act="revOk" autofocus>Entendi, vamos lá</button></div></div>`,
+    );
+    ACT.revOk = () => {
+      hideScreen();
+      done();
+    };
+  }
+
   // Falas do final do jogo.
   const ENDING = [
     'Vocês conseguiram, meninos! A Névoa do Caos se desfez e o Grande Censo do Arquipélago de Venn está reconstruído.',
     'Lembre-se do que aprendemos: a cardinalidade conta os elementos de um conjunto, o Diagrama de Venn mostra a que região cada elemento pertence, e a inclusão-exclusão soma os conjuntos e desconta as interseções para que ninguém seja contado duas vezes.',
-    'O rei mandou gravar o seu nome no mapa oficial do reino. Até a próxima expedição, cartógrafo!',
+    'O Tesoureiro Duplo foi levado ao rei e vai passar um bom tempo recontando o censo à mão, sem repetir ninguém. E o rei mandou gravar o seu nome no mapa oficial do reino. Até a próxima expedição, cartógrafo!',
   ];
 
   // Volta para o modo menu (sem fase rodando).
@@ -2445,9 +2512,11 @@ h3 {
       $('#devBadge').hidden = !DEV();
       p.hud();
       if (intro)
-        dialog(p.intro, () => {
-          state = 'play';
-        });
+        review(n, () =>
+          dialog(p.intro, () => {
+            state = 'play';
+          }),
+        );
       else state = 'play';
     });
   }
@@ -2496,13 +2565,17 @@ h3 {
     if (state !== 'play') return;
     state = 'paused';
     showScreen(
-      `<div class="card result"><div class="eyebrow">${phase.name}</div><h2>Pausado</h2><div class="menu-btns"><button class="btn primary" data-act="resume" autofocus>Continuar</button><button class="btn" data-act="help">Rever instruções</button><button class="btn" data-act="retry">Reiniciar fase</button><button class="btn" data-act="menu">Menu principal</button></div></div>`,
+      `<div class="card result"><div class="eyebrow">${phase.name}</div><h2>Pausado</h2><div class="menu-btns"><button class="btn primary" data-act="resume" autofocus>Continuar</button><button class="btn" data-act="help">Rever instruções</button><button class="btn" data-act="rev">Revisão do conteúdo</button><button class="btn" data-act="retry">Reiniciar fase</button><button class="btn" data-act="menu">Menu principal</button></div></div>`,
     );
   }
   ACT.resume = () => {
     hideScreen();
     state = 'play';
   };
+  ACT.rev = () =>
+    review(phaseIdx, () => {
+      state = 'play';
+    });
   ACT.help = () =>
     dialog(phase.intro, () => {
       state = 'play';
@@ -2830,7 +2903,17 @@ h3 {
         return;
       }
       steer(b, dt, U);
-      whirls.forEach(w => whirlPull(b, w, dt));
+      whirls.forEach(w => {
+        if (whirlPull(b, w, dt)) {
+          // Caiu no centro do redemoinho: perde tempo e o náufrago volta para o mar.
+          P.time -= DF().hit + 2;
+          floatText(b.x, b.y - 24, 'Redemoinho! −' + (DF().hit + 2) + 's', COL.bad);
+          if (carry) {
+            toast('O redemoinho derrubou o náufrago! Ele voltou para onde estava.', 2200);
+            carry = null;
+          }
+        }
+      });
       for (const k of rocks)
         if (rockCollide(b, k) && b.hitCd <= 0) {
           SFX.hit();
@@ -2959,6 +3042,7 @@ h3 {
     P.outro = [
       'Boa, 06! Vocês atravessaram o corredor! Agora a fórmula da inclusão-exclusão já está na ponta da língua.',
       'Mas a próxima região está coberta de neblina. Lá você não vai poder confiar nos olhos, só no que sabe sobre as regiões do diagrama.',
+      'Achei um registro antigo no fundo do canal: vários moradores da interseção aparecem anotados <b>duas vezes</b>, com a mesma letra. Quem contaria alguém duas vezes de propósito?',
     ];
     let b,
       rows = [],
@@ -2967,12 +3051,19 @@ h3 {
       spawned = 0,
       speed,
       freeze = 0,
+      think = 0,
       cur = null,
       nextIn = null,
       endIn = null,
       types;
     const total = 7;
+    // Botão 'Pronto': o aluno já calculou e solta a correnteza antes do tempo acabar.
+    P.action = () => {
+      think = 0;
+      hud.act.hidden = true;
+    };
     P.init = () => {
+      hud.act.textContent = 'Pronto, já calculei';
       b = Boat(LW / 2, LH - 70);
       b.ang = -Math.PI / 2;
       speed = LH / DF().p2Start;
@@ -2986,6 +3077,8 @@ h3 {
       rows.push({ y: -40 - LH * 0.75, vals, correct: vals.indexOf(q.ans), q, res: false, pick: -1 });
       cur = rows[rows.length - 1];
       spawned++;
+      // Correção pedida pelos avaliadores: a correnteza para e o aluno ganha tempo para ler e calcular.
+      think = DF().think;
       const pat = P2_PATTERNS[(spawned - 1) % P2_PATTERNS.length];
       pat.rocks.slice(0, DF().p2Rocks).forEach(([fx, fy]) => rocks.push(makeRock(fx * LW, -30 - fy * LH, 17)));
       if (pat.whirl) whirls.push({ x: pat.whirl[0] * LW, y: -30 - pat.whirl[1] * LH, r: 40 });
@@ -3003,7 +3096,9 @@ h3 {
       b.y = LH - 70;
       b.ang = -Math.PI / 2;
       let dy = 0;
-      if (freeze > 0) freeze -= dt;
+      hud.act.hidden = !(think > 0);
+      if (think > 0) think -= dt;
+      else if (freeze > 0) freeze -= dt;
       else dy = speed * dt;
       P.scroll += dy;
       rows.forEach(r => (r.y += dy));
@@ -3146,7 +3241,7 @@ h3 {
       setInfo(
         head +
           (cur && !cur.res
-            ? `<div class="qline">${cur.q.text}</div>${DEV() ? `<span class="devans">Resposta: ${cur.vals[cur.correct]}</span>` : ''}`
+            ? `<div class="qline">${cur.q.text}</div>${think > 0 ? `<div class="sub2">A correnteza parou: você tem <b>${Math.ceil(think)}s</b> para calcular. Os portões que vêm aí: <b>${cur.vals.join(' · ')}</b> (esquerda, meio, direita).</div>` : ''}${DEV() ? `<span class="devans">Resposta: ${cur.vals[cur.correct]}</span>` : ''}`
             : `<div class="qline dim">${endIn != null ? 'Fim do corredor!' : 'Prepare-se para o próximo portão…'}</div>`),
       );
     };
@@ -3323,7 +3418,12 @@ h3 {
         if (state !== 'play') return;
       }
       steer(b, dt, U);
-      whirls.forEach(w => whirlPull(b, w, dt));
+      whirls.forEach(w => {
+        if (whirlPull(b, w, dt)) {
+          mt -= DF().hit3 + 1;
+          floatText(b.x, b.y - 24, 'Redemoinho! −' + (DF().hit3 + 1) + 's', COL.bad);
+        }
+      });
       for (const k of rocks)
         if (rockCollide(b, k) && b.hitCd <= 0) {
           SFX.hit();
@@ -3411,7 +3511,8 @@ h3 {
     ];
     P.outro = [
       'O censo está completo, meninos! Ferreiros, Navegantes e Alquimistas, todos contados e ninguém repetido.',
-      'Só falta uma coisa: a Névoa do Caos descobriu que o censo voltou e veio atrás de você. Prepare-se para a batalha final!',
+      'Agora entendi tudo. A letra dos registros duplicados é do <b>Tesoureiro Duplo</b>, meu antigo aprendiz. Ele contava duas vezes quem estava na interseção para inflar as guildas e receber mais ouro do rei.',
+      'Quando o nosso censo ia revelar a fraude, ele invocou a Névoa do Caos para apagar os números. Se vencermos a Névoa, a conta certa aparece e o golpe dele acaba. Prepare-se para a batalha final!',
     ];
     let U,
       F,
@@ -3785,12 +3886,12 @@ h3 {
   function Phase5() {
     const P = { name: 'Fase 5 · A Névoa do Caos', errors: 0, lives: DF().lives + 2, hp: 6 };
     P.intro = [
-      'Lá está ela: a <b>Névoa do Caos</b>, a tempestade que apagou o censo! Ela quer embaralhar tudo de novo.',
+      'Lá está ela: a <b>Névoa do Caos</b>, invocada pelo Tesoureiro Duplo para esconder a fraude. Ela quer embaralhar tudo de novo e fazer vocês contarem a interseção duas vezes.',
       'Ela vai lançar perguntas sobre tudo o que você aprendeu. A pergunta e as alternativas aparecem lá em cima, e no mar surgem esferas <b>A, B, C e D</b>. Pilote até a esfera da resposta certa.',
       'Cada acerto dispara um raio de luz que enfraquece a Névoa. São <b>6 acertos</b> para vencê-la. Errar uma pergunta custa um coração.',
-      'Enquanto isso, desvie das gotas da tempestade e dos relâmpagos: a faixa vermelha mostra onde o raio vai cair. Você tem 5 corações. Boa sorte, meninos!',
+      'A cada pergunta, a Névoa espera alguns segundos para você ler e calcular. Depois disso, desvie das gotas e dos relâmpagos: a faixa vermelha mostra onde o raio vai cair. Boa sorte, meninos!',
     ];
-    P.outro = ['Conseguimos, meninos! A Névoa do Caos se desfez! O céu do arquipélago está limpo de novo.'];
+    P.outro = ['Conseguimos, meninos! A Névoa do Caos se desfez, e com ela o golpe do Tesoureiro Duplo. Sem a névoa, todo mundo viu a conta certa: somar os conjuntos e descontar a interseção.'];
     let ar,
       b,
       bank,
@@ -3798,6 +3899,7 @@ h3 {
       q = null,
       orbs = [],
       qDelay = 1.4,
+      calm = 0,
       drops = [],
       bolts = [],
       dropT = 1.6,
@@ -3817,6 +3919,8 @@ h3 {
     };
     // Sorteia a próxima pergunta, embaralha as alternativas e espalha as esferas pelo mapa.
     function nextQ() {
+      // Correção pedida pelos avaliadores: alguns segundos sem ataques para ler a pergunta.
+      calm = DF().think;
       if (qi >= bank.length) {
         bank = shuffle(BANK);
         qi = 0;
@@ -3902,10 +4006,11 @@ h3 {
           }
         }
       if (state !== 'play') return;
-      dropT -= dt;
+      if (calm > 0) calm -= dt;
+      else dropT -= dt;
       if (dropT <= 0) {
-        dropT = Math.max(0.28, 0.8 - (6 - P.hp) * 0.09) * DF().p5;
-        const n = P.hp <= 4 ? 2 : 1;
+        dropT = Math.max(0.45, 1.05 - (6 - P.hp) * 0.09) * DF().p5;
+        const n = P.hp <= 2 ? 2 : 1;
         for (let k = 0; k < n; k++)
           drops.push({
             x: sx + rnd(-50, 50),
@@ -3924,7 +4029,7 @@ h3 {
         }
       }
       drops = drops.filter(d => !d.dead && d.y < LH + 20);
-      boltT -= dt;
+      if (calm <= 0) boltT -= dt;
       if (boltT <= 0) {
         boltT = rnd(2.2, 3.4) * DF().p5;
         bolts.push({
@@ -3934,7 +4039,7 @@ h3 {
           zap: false,
           pts: null,
         });
-        if (P.hp <= 3)
+        if (P.hp <= 2)
           bolts.push({
             x: clamp(b.x + (Math.random() < 0.5 ? -1 : 1) * rnd(110, 200), 30, LW - 30),
             warn: 1,
@@ -4174,7 +4279,7 @@ h3 {
       if (q)
         setInfo(
           head +
-            `<div class="qline">${q.q}</div><ol class="optl">${q.opts.map((o, i) => `<li><span class="k">${'ABCD'[i]}</span><span>${o}</span></li>`).join('')}</ol>${DEV() ? `<span class="devans">Resposta: ${'ABCD'[q.correct]}</span>` : ''}`,
+            `<div class="qline">${q.q}</div>${calm > 0 ? `<div class="sub2">A Névoa espera <b>${Math.ceil(calm)}s</b> enquanto você pensa.</div>` : ''}<ol class="optl">${q.opts.map((o, i) => `<li><span class="k">${'ABCD'[i]}</span><span>${o}</span></li>`).join('')}</ol>${DEV() ? `<span class="devans">Resposta: ${'ABCD'[q.correct]}</span>` : ''}`,
         );
       else
         setInfo(
